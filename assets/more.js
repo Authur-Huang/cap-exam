@@ -24,7 +24,7 @@
     return {
       title: `${y} 年寫作`, html: `<div class="wrap narrow wr"><p class="eyebrow"><a href="#/writing">寫作測驗</a></p><h1>${y} 年：${d.name}</h1>
         <div class="gobar top"><p class="clock" id="wc"></p><button type="button" class="btn fill s" data-act="wrun" data-y="${y}">開始計時</button><button type="button" class="btn s" data-act="wzero" data-y="${y}">歸零</button></div>
-        <button type="button" class="fig" data-act="zoom" data-src="q/${y}-writing/prompt.webp" data-w="${d.img[0]}" aria-label="放大題目"><img src="q/${y}-writing/prompt.webp" width="${d.img[0]}" height="${d.img[1]}" style="--w:${d.img[0]}" alt="${y} 年寫作測驗題目：${d.name}"></button>
+        ${CAP.mode() === 'text' ? CAP.cutText(`${y}-writing`, 'prompt', { w: d.img[0], t: I.wcuts[y] }, I.wcuts[y]) : `<button type="button" class="fig" data-act="zoom" data-src="q/${y}-writing/prompt.webp" data-w="${d.img[0]}" aria-label="放大題目"><img src="q/${y}-writing/prompt.webp" width="${d.img[0]}" height="${d.img[1]}" style="--w:${d.img[0]}" alt="${y} 年寫作測驗題目：${d.name}"></button>`}
         <h2>題目要你寫什麼</h2><ol class="ls">${d.want.map(t => `<li>${t}</li>`).join('')}</ol>
         <details class="hint"><summary>想不到寫什麼？先問自己這幾題</summary><ul class="ls">${d.ask.map(t => `<li>${t}</li>`).join('')}</ul><p><b>容易失分的寫法</b></p><ul class="ls">${d.trap.map(t => `<li>${t}</li>`).join('')}</ul></details>
         <h2>先用五分鐘想清楚</h2>${PLAN.map((t, i) => `<label class="fld"><span>${t}</span><textarea rows="2" data-inp="wplan" data-y="${y}" data-i="${i}">${esc(w.plan[i])}</textarea></label>`).join('')}
@@ -53,7 +53,7 @@
 
   /* ---------- 設定 ---------- */
   const SET = [
-    ['mode', '題目怎麼顯示', { auto: '自動', text: '文字版', image: '原卷圖' }, '自動：手機用文字版，電腦用原卷圖。含複雜算式或圖片選項的題目一律用原卷圖。'],
+    ['mode', '題目怎麼顯示', { auto: '自動', text: '文字版', image: '原卷圖' }, '自動：手機用文字版，電腦用原卷圖。含複雜算式或圖片選項的題目，文字版是把原卷的字依螢幕寬度重新換行。'],
     ['size', '字的大小', { 0: '小', 1: '中', 2: '大', 3: '特大' }, ''],
     ['theme', '畫面顏色', { auto: '跟著裝置', light: '淺色', dark: '深色' }, ''],
   ];

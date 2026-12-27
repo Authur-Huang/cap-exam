@@ -9,36 +9,51 @@
   CAP.docURL = y => `https://drive.google.com/file/d/${DOC[y]}/view`;
 
   /* ---------- 題目內容 ---------- */
-  const fig = (pid, src, w, h, alt = '題目附圖') => `<button type="button" class="fig${h <= 48 ? ' line' : ''}" data-act="zoom" data-src="q/${pid}/${src}" data-w="${w}" aria-label="放大：${alt}"><img src="q/${pid}/${src}" width="${w}" height="${h}" style="--w:${w}" alt="${alt}"></button>`;
+  const fig = (pid, src, w, h, alt = '題目附圖') => `<button type="button" class="fig${h <= 48 ? ' line' : w > 520 ? ' big' : ''}" data-act="zoom" data-src="q/${pid}/${src}" data-w="${w}" aria-label="放大：${alt}"><img src="q/${pid}/${src}" width="${w}" height="${h}" style="--w:${w}" alt="${alt}"></button>`;
+  /* 沒有文字版的題目：把原卷圖切成字塊，依螢幕寬度重新換行。每行 [基線, [x, 寬] 或 [x, 寬, 基線以上, 基線以下], …] */
+  const cells = ls => ls.map(([y, ...ts]) => ts.map(([x, w, u, d]) => `<i style="--x:${x};--y:${y};--w:${w}${u == null ? '' : `;--u:${u};--d:${d}`}"></i>`).join('')).join('');
+  const cutBg = (pid, k, b) => `style="background-image:url(q/${pid}/${k}.webp);--iw:${b.w}"`;
+  const isCut = b => b.t.some(t => t.l);
+  const txt = (pid, k, b, t) => `<div class="txt ${pid.slice(4)}${isCut(b) ? ' cuts' : ''}" ${isCut(b) ? cutBg(pid, k, b) : ''}>${flow(pid, t)}</div>`;
   /* b[1]：1 首行縮排、2 靠右、＋4 在原卷的方框裡 */
   const flow = (pid, t) => t.map((b, i) => {
+    if (b.l) return `<p${b.i ? ' class="in"' : ''}>${cells(b.l)}</p>`;
     if (b.length === 3) return fig(pid, ...b);
     const c = b[1] & 3, boxed = j => t[j]?.length === 2 && t[j][1] >= 4;
     return `${boxed(i) && !boxed(i - 1) ? '<div class="box">' : ''}<p${c ? ` class="${c === 1 ? 'in' : 'rt'}"` : ''}>${b[0]}</p>${boxed(i) && !boxed(i + 1) ? '</div>' : ''}`;
   }).join('');
+  CAP.cutText = txt;
   const isText = b => CAP.mode() === 'text' && b.t;
 
   CAP.passage = (pid, gid) => {
     const g = CAP.papers[pid].g[gid], name = `第 ${g.r[0]}–${g.r[1]} 題選文`;
     if (!isText(g)) return fig(pid, `${gid}.webp`, g.w, g.h, name);
-    return `<div class="txt ${pid.slice(4)}">${flow(pid, g.t.filter(b => !(b.length === 2 && /^\(\d+-\d+\)$/.test(b[0]))))}</div>`;
+    return txt(pid, gid, g, g.t.filter(b => !(b.length === 2 && /^\(\d+-\d+\)$/.test(b[0]))));
   };
   CAP.stem = id => {
     const x = q(id), b = CAP.papers[x.pid].q[x.k];
     if (!isText(b)) return fig(x.pid, `${x.k}.webp`, b.w, b.h, CAP.qName(id));
-    const has = b.t.some(t => t.length === 3 || t[0].trim());
-    return `<div class="txt ${x.s}">${has ? flow(x.pid, b.t) : `<p>選出最適合填入第 ${x.n} 格的答案。</p>`}</div>`;
+    const has = b.t.some(t => t.l || t.length === 3 || t[0].trim());
+    return has ? txt(x.pid, x.k, b, b.t) : `<div class="txt ${x.s}"><p>選出最適合填入第 ${x.n} 格的答案。</p></div>`;
   };
 
   /* ---------- 選項與詳解 ---------- */
+  /* 一個選項：文字、字塊或圖 */
+  const optBody = (x, b, i) => {
+    const o = b.o[i];
+    if (typeof o === 'string') return `<span class="ot ${x.s}">${o}</span>`;
+    if (typeof o[0] === 'string') return `<span class="ot pic"><img src="q/${x.pid}/${o[0]}" width="${o[1]}" height="${o[2]}" style="--w:${o[1]}" alt="選項 ${'ABCD'[i]} 的圖"></span>`;
+    return `<span class="ot cuts" ${cutBg(x.pid, x.k, b)}>${cells(o)}</span>`;
+  };
+  const listed = b => isText(b) && !!b.o;
   const open = id => S.k === 'look' || (S.k === 'drill' && !!S.ans[id]);
   const opts = id => {
-    const x = q(id), b = CAP.papers[x.pid].q[x.k], a = S.ans[id], see = open(id), text = isText(b), cut = S.cut?.[id] || '';
+    const x = q(id), b = CAP.papers[x.pid].q[x.k], a = S.ans[id], see = open(id), text = listed(b), pics = text && typeof b.o[0][0] === 'string' && typeof b.o[0] !== 'string', cut = S.cut?.[id] || '';
     if (x.cr) return see ? '' : `<div class="crbox"><p>把解題過程寫在紙上。交卷後，會有參考解法讓你自己評分。</p><button type="button" class="btn ${a ? 'fill' : ''}" data-act="wrote" aria-pressed="${!!a}">${a ? '已寫好' : '我寫好了'}</button></div>`;
-    return `<div class="opts ${text ? 'rows' : 'big'}${see ? ' see' : ''}" role="radiogroup" aria-label="選項">${[...'ABCD'].map((v, i) => {
+    return `<div class="opts ${text ? 'rows' : 'big'}${pics ? ' pics' : ''}${see ? ' see' : ''}"${pics ? ` style="--mw:${Math.max(...b.o.map(o => o[1]))}"` : ''} role="radiogroup" aria-label="選項">${[...'ABCD'].map((v, i) => {
       const good = see && v === x.ans, bad = see && a === v && !good && !x.free;
       const tag = good ? `<i class="tag">${icon('ok')}<span>${text ? '正確答案' : ''}</span></i>` : bad ? `<i class="tag">${icon('no')}<span>${text ? '你選的' : ''}</span></i>` : '';
-      return `<button type="button" role="radio" aria-checked="${a === v}" aria-label="${v}${good ? '，正確答案' : bad ? '，你選的，答錯' : ''}" class="opt${a === v ? ' on' : ''}${cut.includes(v) && !see ? ' cut' : ''}${good ? ' ok' : ''}${bad ? ' no' : ''}" data-act="pick" data-v="${v}"${see ? ' disabled' : ''}>${oval(v)}${text ? `<span class="ot ${x.s}">${b.o[i]}</span>` : ''}${tag}</button>`;
+      return `<button type="button" role="radio" aria-checked="${a === v}" aria-label="${v}${good ? '，正確答案' : bad ? '，你選的，答錯' : ''}" class="opt${a === v ? ' on' : ''}${cut.includes(v) && !see ? ' cut' : ''}${good ? ' ok' : ''}${bad ? ' no' : ''}" data-act="pick" data-v="${v}"${see ? ' disabled' : ''}>${oval(v)}${text ? optBody(x, b, i) : ''}${tag}</button>`;
     }).join('')}</div>`;
   };
   const para = t => t.split('¶').map(p => `<p>${p}</p>`).join('');
@@ -101,7 +116,7 @@
     const id = S.qs[S.cur], look = S.k === 'look';
     $('.qo').innerHTML = opts(id);
     $('.qa').innerHTML = after(id);
-    const big = !q(id).cr && !isText(CAP.papers[q(id).pid].q[q(id).k]) && !open(id);
+    const big = !q(id).cr && !listed(CAP.papers[q(id).pid].q[q(id).k]) && !open(id);
     $('.dock-o').innerHTML = big ? opts(id) : '';
     $('.cnt').textContent = look ? `第 ${S.cur + 1}／${S.qs.length} 題` : `已答 ${count()}／${S.qs.length}`;
     const nav = `<button type="button" class="btn s" data-act="prev" ${S.cur ? '' : 'disabled'}>${icon('left')}上一題</button>`, nx = `<button type="button" class="btn s ${open(id) || S.k === 'exam' ? 'fill' : ''}" data-act="next">${nextText()}${icon('right')}</button>`;
@@ -139,7 +154,9 @@
   const preload = () => {
     const id = S.qs[S.cur + 1]; if (!id) return;
     const x = q(id), P = CAP.papers[x.pid], b = P.q[x.k];
-    if (!isText(b)) new Image().src = `q/${x.pid}/${x.k}.webp`; else b.t.forEach(t => { if (t.length === 3) new Image().src = `q/${x.pid}/${t[0]}`; });
+    const load = f => { new Image().src = `q/${x.pid}/${f}`; };
+    if (!isText(b) || isCut(b)) load(`${x.k}.webp`);
+    if (isText(b)) [...b.t, ...(b.o || [])].forEach(t => { if (Array.isArray(t) && t.length === 3 && typeof t[0] === 'string') load(t[0]); });
   };
 
   /* ---------- 計時 ---------- */
@@ -163,6 +180,10 @@
     }, 1000);
   };
   window.addEventListener('pagehide', () => { if (S && S.k !== 'look') CAP.save(); });
+  /* 手機切到別的 App 時，瀏覽器可能直接關掉這一頁，所以先存檔 */
+  document.addEventListener('visibilitychange', () => { if (document.hidden && S && S.k !== 'look') CAP.save(); });
+  /* 手機轉方向後換成適合的題目畫面 */
+  matchMedia('(max-width:760px)').addEventListener('change', () => { if (S && $('.run')) paint(false); });
   /* 另一個分頁存了紀錄時，正在寫的這份以這一頁為準，答案才不會不見 */
   CAP.hold = () => { if (S?.k === 'exam') CAP.db.live[S.pid] = S; else if (S?.k === 'drill') CAP.db.drill = S; };
 
@@ -242,8 +263,8 @@
     mode: () => { CAP.db.set.mode = CAP.mode() === 'text' ? 'image' : 'text'; CAP.save(); paint(false); },
     clock: () => { CAP.db.set.clock = !CAP.db.set.clock; CAP.save(); draw(); },
     card: () => CAP.sheet('答案卡', CAP.omr(S, { graded: S.k === 'look' && !!S.tid })),
-    fx: () => { const pid = q(S.qs[S.cur]).pid, f = CAP.papers[pid].f; CAP.sheet('參考公式', `<img class="wide" src="q/${pid}/formula.webp" width="${f[0]}" height="${f[1]}" alt="數學科參考公式">`); },
-    zoom: b => { const w = +b.dataset.w, box = Math.min(innerWidth - 24, 1100), d = CAP.sheet('放大', `<div class="zoom" tabindex="0"><img src="${b.dataset.src}" alt="" style="width:${Math.round(Math.min(w * 1.2, Math.max(box - 24, w * .85)))}px"></div>`, 'full'); $('.zoom', d).focus(); },
+    fx: () => { const pid = q(S.qs[S.cur]).pid, f = CAP.papers[pid].f; CAP.sheet('參考公式', CAP.mode() === 'text' ? txt(pid, 'formula', { w: f[0], t: f[2] }, f[2]) : `<img class="wide" src="q/${pid}/formula.webp" width="${f[0]}" height="${f[1]}" alt="數學科參考公式">`); },
+    zoom: b => { const w = +b.dataset.w, small = innerWidth <= 760, box = Math.min(innerWidth - 24, 1100), d = CAP.sheet('放大', `<div class="zoom" tabindex="0"><img src="${b.dataset.src}" alt="" style="width:${Math.round(Math.min(w * 1.2, Math.max(box - 24, w * (small ? .62 : .85))))}px"></div>`, 'full'); $('.zoom', d).focus(); },
     leave: () => {
       if (S.k === 'exam') { const p = S.pid; CAP.toast('已存檔，下次從這一題繼續。'); CAP.go(`paper/${p}`); }
       else if (S.k === 'look') CAP.go(S.tid ? `result/${S.tid}` : `paper/${S.pid}`);
